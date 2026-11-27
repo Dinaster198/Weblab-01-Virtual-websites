@@ -14,6 +14,7 @@ options {
 	  trusted;
 	  
 	};
+    mercurio.vm.hostname = "mercurio.olimpo.test"
 
         forwarders {
               10.0.2.2;
