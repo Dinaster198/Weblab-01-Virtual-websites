@@ -38,8 +38,9 @@ Vagrant.configure("2") do |config|
 
     # Configurar servidor DNS
     
-    dns.vm.provision "shell", name: "dns-provision",
-                     path: "dns-provision.sh"
+    dns.vm.provision "ansible" do |ansible|
+      ansible.playbook = "dns.yml"
+    end
     
   end # dns
 
@@ -52,13 +53,15 @@ Vagrant.configure("2") do |config|
     mercurio.vm.network :private_network, ip: "192.168.57.11",
                         hostname: true
 
-    mercurio.vm.provision "shell", name: "mercurio-resolv",
-                          inline: "cp -v /vagrant/files/mercurio.olimpo.test/resolv.conf /etc"
-    
-    # Instalar servidor web
+                            # Instalar servidor web
     
     mercurio.vm.provision "shell", name: "apache2",
                           inline: "apt-get install -y apache2"
+
+    mercurio.vm.provision "shell", name: "mercurio-resolv",
+                          inline: "cp -v /vagrant/files/mercurio.olimpo.test/resolv.conf /etc"
+    
+
 
     # Ficheros del servidor apolo
     
