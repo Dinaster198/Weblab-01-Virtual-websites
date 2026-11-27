@@ -1,4 +1,3 @@
 <Directory /var/www/apolo.olimpo.test/privado>
-  AllowOverride AuthConfig
-  Require all granted
+
 </Directory>
