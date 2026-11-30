@@ -38,7 +38,7 @@ Vagrant.configure("2") do |config|
 
     # Configurar servidor DNS
     
-    dns.vm.provision "ansible" do |ansible|
+    dns.vm.provision "ansible_local" do |ansible|
       ansible.playbook = "dns.yml"
     end
     

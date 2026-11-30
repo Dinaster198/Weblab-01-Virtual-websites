@@ -2,4 +2,4 @@
 
 ## Proteger un directiorio con .htaccess
 
-Primero
+Creamos  la carpeta privado dentro de apolo.olimpo.test
