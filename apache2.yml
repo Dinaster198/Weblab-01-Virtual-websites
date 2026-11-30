@@ -1,0 +1,50 @@
+---
+- name: Provisionar Apache
+  hosts: web
+  become: true
+
+  tasks:
+    - name: Copiar configuración del sitio apolo
+      ansible.builtin.copy:
+        src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.conf
+        dest: /etc/apache2/sites-available/
+        remote_src: true
+
+    - name: Copiar configuración del sitio atenea
+      ansible.builtin.copy:
+        src: /vagrant/files/mercurio.olimpo.test/atenea.olimpo.test.conf
+        dest: /etc/apache2/sites-available/
+        remote_src: true
+
+    - name: Habilitar sitios virtuales
+      ansible.builtin.command: "a2ensite {{ item }}"
+      args:
+        creates: "/etc/apache2/sites-enabled/{{ item }}"
+      loop:
+        - apolo.olimpo.test.conf
+        - atenea.olimpo.test.conf
+
+    - name: Crear carpeta privada de apolo
+      ansible.builtin.file:
+        path: /var/www/apolo.olimpo.test/privado
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
+
+    - name: Copiar .htaccess
+      ansible.builtin.copy:
+        src: /vagrant/files/apolo.olimpo.test/privado/.htaccess
+        dest: /var/www/apolo.olimpo.test/privado/.htaccess
+        owner: www-data
+        group: www-data
+        mode: "0644"
+
+    - name: Comprobar configuración de Apache
+      ansible.builtin.command: apache2ctl configtest
+      changed_when: false
+
+    - name: Recargar Apache
+      ansible.builtin.service:
+        name: apache2
+        state: reloaded

@@ -49,23 +49,6 @@
         group: bind
         mode: "0644"
 
-    - name: Crea carpeta privada
-      ansible.builtin.file:
-        path: /var/www/apolo.olimpo.test.conf/privado 
-        state: directory
-        owner: www-data
-        group: www-data
-        mode: "0755"
-        
-    - name: Copiar .htaccess
-      ansible.builtin.copy:
-        src: .htaccess
-        dest: /var/www/apolo.olimpo.test.conf/privado 
-        owner: www-data
-        group: www-data
-        mode: "0755"
-
-
     - name: Reiniciar Bind
       ansible.builtin.service:
         name: bind9

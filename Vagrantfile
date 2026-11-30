@@ -75,8 +75,9 @@ Vagrant.configure("2") do |config|
 
     # Configurar servidor web
     
-    mercurio.vm.provision "shell", name: "apache2-provision",
-                          path: "apache2-provision.sh"
+    mercurio.vm.provision "ansible_local" do |ansible|
+       ansible.playbook = "apache2.yml"
+    end
 
   end # mercurio
    
