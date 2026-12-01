@@ -31,6 +31,22 @@
         owner: www-data
         group: www-data
         mode: "0755"
+    - name: Install htpasswd dependencies
+      ansible.builtin.apt:
+        name:
+          - python3-passlib
+          - python3-bcrypt
+        state: present
+
+    - name: Create Apache password file
+      community.general.htpasswd:
+        path: /etc/apache2/.htpasswd-apolo
+        name: alumno
+        password: "Alumno1212"
+        crypt_scheme: bcrypt
+        owner: root
+        group: www-data
+        mode: '0640'
 
     - name: Copiar .htaccess
       ansible.builtin.copy:
@@ -40,12 +56,10 @@
         group: www-data
         mode: "0644"
 
-    - name: Install password dependencies
-      ansible.builtin.apt:
-        name:
-          - python3-passlib
-          - python3-bcrypt
-        state: present
+    - name: Copy private page
+      ansible.builtin.copy:
+        src: /vagrant/files/apolo.olimpo.test/privado/index.html
+        dest: /var/www/apolo.olimpo.test/privado/index.html
 
     - name: Comprobar configuración de Apache
       ansible.builtin.command: apache2ctl configtest
