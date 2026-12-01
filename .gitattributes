@@ -3,3 +3,4 @@
 *.png binary
 *.jpg binary
 *.ico binary
+# Esto esta creado debido a que la practica esta hecha en windows si alguien clona el repo en otro sistema operativo o maquina no funcionaria, ya que romperia los script dentro de la MV porque trae CRLF.
