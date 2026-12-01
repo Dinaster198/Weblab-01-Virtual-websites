@@ -51,6 +51,22 @@ Apache provision:
         owner: www-data
         group: www-data
         mode: "0755"
+    - name: Install htpasswd dependencies
+      ansible.builtin.apt:
+        name:
+          - python3-passlib
+          - python3-bcrypt
+        state: present
+
+    - name: Create Apache password file
+      community.general.htpasswd:
+        path: /etc/apache2/.htpasswd-apolo
+        name: alumno
+        password: "Alumno1212"
+        crypt_scheme: bcrypt
+        owner: root
+        group: www-data
+        mode: '0640'
 
     - name: Copiar .htaccess
       ansible.builtin.copy:
@@ -60,6 +76,24 @@ Apache provision:
         group: www-data
         mode: "0644"
 
+    - name: Copy private page
+      ansible.builtin.copy:
+        src: /vagrant/files/apolo.olimpo.test/privado/index.html
+        dest: /var/www/apolo.olimpo.test/privado/index.html
+
+    - name: Create solo-ip directory
+      ansible.builtin.file:
+        path: /var/www/apolo.olimpo.test/solo-ip
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
+
+    - name: Copy solo-ip page
+      ansible.builtin.copy:
+        src: /vagrant/files/apolo.olimpo.test/solo-ip/index.html
+        dest: /var/www/apolo.olimpo.test/solo-ip/index.html
+
     - name: Comprobar configuración de Apache
       ansible.builtin.command: apache2ctl configtest
       changed_when: false
@@ -68,6 +102,7 @@ Apache provision:
       ansible.builtin.service:
         name: apache2
         state: reloaded
+
 ```
 Tambien modificamos la ruta en el vagrant file:
 ```
@@ -185,4 +220,85 @@ Content-Type: text/html
 <h1>Contenido privado de Apolo</h1>
 
 ```
+
+## Restringir acceso a una pagina por IP
+Primero crearemos la pagina para ello crearemos una carpeta en apolo llamada `solo-ip` y dentro de esta creamos la pagina `index.html`. Dentro de esta añadimos.
+``Acceso permitido desde esta IP``. Para que esto se haga automaticamente se añade al la provision lo siguiente:
+```
+ - name: Create solo-ip directory
+      ansible.builtin.file:
+        path: /var/www/apolo.olimpo.test/solo-ip
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
+
+    - name: Copy solo-ip page
+      ansible.builtin.copy:
+        src: /vagrant/files/apolo.olimpo.test/solo-ip/index.html
+        dest: /var/www/apolo.olimpo.test/solo-ip/index.html
+
+```
+
+## Configurar la restriccion
+Ahora configuraremos apche para que la pagina del directorio solo-ip no sea accesible desde el host (192.168.57.1), pero siga disponible para el resto de las IPs. Para ello añadiremos a "apolo.olimpo.test" lo siguiente:
+
+Esto hara que permita a todos menos a la IP que seleccionemos.
+```
+   <Directory /var/www/apolo.olimpo.test/solo-ip>
+        <RequireAll>
+            Require all granted
+            Require not ip 192.168.57.1
+        </RequireAll>
+    </Directory>
+
+
+```
+## Comprobar el acceso desde el host
+Para hacer la comprobacion usaremos: `curl.exe -i -H 'Host: apolo.olimpo.test' http://192.168.57.11/solo-ip/`  "Usamos .exe por ser en Windows, si es en linux no se usa el .exe"
+
+
+Y nos dara error porque esta bloqueada la IP.
+
+```
+PS C:\WINDOWS\System32> curl.exe -i -H 'Host: apolo.olimpo.test' http://192.168.57.11/solo-ip/
+HTTP/1.1 403 Forbidden
+Date: Tue, 01 Dec 2026 18:48:10 GMT
+Server: Apache/2.4.71 (Debian)
+Content-Length: 54
+Content-Type: text/html; charset=iso-8859-1
+
+You do not have permission to access apolo.olimpo.test
+
+```
+
+## Comprobar el acceso desde el dns
+Para esto descargamos primero curl en la maquina DNS, hacemos una tarea para ansible.
+```
+    - name: Instalar curl
+      ansible.builtin.apt:
+        name: curl
+        state: present
+        update_cache: true
+
+```
+Y despues usamos el comando:
+``curl -i http://apolo.olimpo.test/solo-ip/``
+
+Salida:
+```
+vagrant@ns1:~$ curl -i http://apolo.olimpo.test/solo-ip/
+HTTP/1.1 200 OK
+Date: Tue, 01 Dec 2026 18:55:44 GMT
+Server: Apache/2.4.71 (Debian)
+Last-Modified: Tue, 01 Dec 2026 18:05:31 GMT
+ETag: "27-661965f3cff5b"
+Accept-Ranges: bytes
+Content-Length: 39
+Content-Type: text/html
+
+
+```
+
+## Restringir el acceso a una pagina por dominio
 
