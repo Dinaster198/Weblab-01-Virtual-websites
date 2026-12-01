@@ -8,7 +8,7 @@
         name: bind9
         state: present
         update_cache: true
-        
+
     - name: Instalar curl
       ansible.builtin.apt:
         name: curl

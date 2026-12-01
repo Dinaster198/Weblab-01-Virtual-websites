@@ -9,12 +9,18 @@
         src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.conf
         dest: /etc/apache2/sites-available/
         remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
 
     - name: Copiar configuración del sitio atenea
       ansible.builtin.copy:
         src: /vagrant/files/mercurio.olimpo.test/atenea.olimpo.test.conf
         dest: /etc/apache2/sites-available/
         remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
 
     - name: Habilitar sitios virtuales
       ansible.builtin.command: "a2ensite {{ item }}"
@@ -60,6 +66,9 @@
       ansible.builtin.copy:
         src: /vagrant/files/apolo.olimpo.test/privado/index.html
         dest: /var/www/apolo.olimpo.test/privado/index.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
 
     - name: Create solo-ip directory
       ansible.builtin.file:
@@ -73,16 +82,25 @@
       ansible.builtin.copy:
         src: /vagrant/files/apolo.olimpo.test/solo-ip/index.html
         dest: /var/www/apolo.olimpo.test/solo-ip/index.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
 
     - name: Create solo-dominio directory
       ansible.builtin.file:
-        path:  /var/www/apolo.olimpo.test/solo-dominio
+        path: /var/www/apolo.olimpo.test/solo-dominio
         state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
 
     - name: Copy solo-dominio page
       ansible.builtin.copy:
         src: /vagrant/files/apolo.olimpo.test/solo-dominio/index.html
         dest: /var/www/apolo.olimpo.test/solo-dominio/index.html
+        owner: www-data
+        group: www-data
+        mode: "0644"
 
     - name: Comprobar configuración de Apache
       ansible.builtin.command: apache2ctl configtest
