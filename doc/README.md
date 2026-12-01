@@ -1,9 +1,9 @@
 # Virtual Websites Security
 
-## Proteger un directiorio con .htaccess
+## Protecting a directory with .htaccess
 
-Creamos  la carpeta privado dentro de apolo.olimpo.test. Dentro de mercurio.olimpo.test en apolo añadimos lo siguiente:
-Esto aplica recursivamente a lo que haya dentro de apolo.olimpo.test
+We create the `privado` folder inside apolo.olimpo.test. Inside mercurio.olimpo.test, in the apolo configuration, we add the following:
+This applies recursively to everything inside apolo.olimpo.test.
 
 ```
     <Directory /var/www/apolo.olimpo.test>
@@ -14,7 +14,7 @@ Esto aplica recursivamente a lo que haya dentro de apolo.olimpo.test
 
 ```
 
-Despues añadimos una provision para hacer la comprobacion de la configuracion y recarga de apache, lo haremos mediante ansible. Aqui podremos ver las provisiones mediante ansible y las comprobaciones. 
+Then we add a provision to check the configuration and reload Apache; we do it with Ansible. Here we can see the Ansible provisions and the checks.
 
 Apache provision:
 ```
@@ -104,15 +104,16 @@ Apache provision:
         state: reloaded
 
 ```
-Tambien modificamos la ruta en el vagrant file:
+We also change the path in the Vagrantfile:
 ```
 mercurio.vm.provision "ansible_local" do |ansible|
        ansible.playbook = "apache2.yml"
     end
 ```
-## Creacion de usuarios y configurar
-Descargamos las dependencias de .htaccess y creamos el archivo de la contraseña para el usuario:
-Contraseña:Alumno1212
+## Creating users and configuring
+
+We download the .htaccess dependencies and create the password file for the user:
+Password: Alumno1212
 ```
  - name: Install htpasswd dependencies
       ansible.builtin.apt:
@@ -126,14 +127,14 @@ Contraseña:Alumno1212
         path: /etc/apache2/.htpasswd-apolo
         name: alumno
         password: "Alumno1212"
-        hash_scheme: bcrypt
+        crypt_scheme: bcrypt
         owner: root
         group: www-data
         mode: '0640'
 
 
 ```
-Ahora crearemos .htaccess que ira dentro de privado y le añadimos lo siguiente:
+Now we create the .htaccess that will go inside privado and add the following:
 
 ```
 AuthType Basic
@@ -141,7 +142,7 @@ AuthName "Acceso privado de Apolo"
 AuthUserFile /etc/apache2/.htpasswd-apolo
 Require valid-user
 ```
-Este archivo se copiara dentro de la maquina mediante una provision de ansbile:
+This file is copied into the machine through an Ansible provision:
 
 ```
     - name: Copiar .htaccess
@@ -154,11 +155,11 @@ Este archivo se copiara dentro de la maquina mediante una provision de ansbile:
 
 ```
 
-Ahora crearemos una pagina de prueba en el directorio que hemos creado protegido, lo llamaremos index.html que contendra:
+Now we create a test page in the protected directory we created; we call it index.html and it will contain:
 
 ``<h1>Contenido privado de Apolo</h1> ``
 
-Y creamo respectivamente la tarea para ansible para copiar dicho archivo.
+And we create the corresponding Ansible task to copy that file.
 
 ```
 - name: Copy private page
@@ -167,12 +168,13 @@ Y creamo respectivamente la tarea para ansible para copiar dicho archivo.
     dest: /var/www/apolo.olimpo.test/privado/index.html
 
 ```
-## Comprobar acceso 
-En linux usariamos el comando sin credenciales:
-``curl -i http://apolo.olimpo.test/privado/`` 
-Con usuario creado y su contraseña:
+## Checking access
+
+On Linux we would use the command without credentials:
+``curl -i http://apolo.olimpo.test/privado/``
+With the created user and its password:
 ``curl -i -u alumno http://apolo.olimpo.test/privado/``
-En windows usariamos el comando sin credenciales:
+On Windows we would use the command without credentials:
 ``curl.exe -i --resolve apolo.olimpo.test:80:192.168.57.11 http://apolo.olimpo.test/privado/``
 
 ```
@@ -203,7 +205,7 @@ PS C:\WINDOWS\System32>
 ```
 
 
-Con usuario creado y su contraseña:
+With the created user and its password:
 ``curl.exe -i --resolve apolo.olimpo.test:80:192.168.57.11 -u alumno http://apolo.olimpo.test/privado/``
 ```
 PS C:\WINDOWS\System32> curl.exe -i --resolve apolo.olimpo.test:80:192.168.57.11 -u alumno http://apolo.olimpo.test/privado/
@@ -221,9 +223,10 @@ Content-Type: text/html
 
 ```
 
-## Restringir acceso a una pagina por IP
-Primero crearemos la pagina para ello crearemos una carpeta en apolo llamada `solo-ip` y dentro de esta creamos la pagina `index.html`. Dentro de esta añadimos.
-``Acceso permitido desde esta IP``. Para que esto se haga automaticamente se añade al la provision lo siguiente:
+## Restricting access to a page by IP
+
+First we create the page: we create a folder in apolo called `solo-ip` and inside it the page `index.html`, containing:
+``Acceso permitido desde esta IP``. To do this automatically, the following is added to the provision:
 ```
  - name: Create solo-ip directory
       ansible.builtin.file:
@@ -240,10 +243,11 @@ Primero crearemos la pagina para ello crearemos una carpeta en apolo llamada `so
 
 ```
 
-## Configurar la restriccion
-Ahora configuraremos apche para que la pagina del directorio solo-ip no sea accesible desde el host (192.168.57.1), pero siga disponible para el resto de las IPs. Para ello añadiremos a "apolo.olimpo.test" lo siguiente:
+## Configuring the restriction
 
-Esto hara que permita a todos menos a la IP que seleccionemos.
+Now we configure Apache so that the page in the solo-ip directory is not accessible from the host (192.168.57.1), but remains available to the rest of the IPs. To do this we add the following to "apolo.olimpo.test":
+
+This allows everyone except the IP we select.
 ```
    <Directory /var/www/apolo.olimpo.test/solo-ip>
         <RequireAll>
@@ -254,11 +258,12 @@ Esto hara que permita a todos menos a la IP que seleccionemos.
 
 
 ```
-## Comprobar el acceso desde el host
-Para hacer la comprobacion usaremos: `curl.exe -i -H 'Host: apolo.olimpo.test' http://192.168.57.11/solo-ip/`  "Usamos .exe por ser en Windows, si es en linux no se usa el .exe"
+## Checking access from the host
+
+To check we use: `curl.exe -i -H 'Host: apolo.olimpo.test' http://192.168.57.11/solo-ip/`  "We use .exe because we are on Windows; on Linux the .exe is not used."
 
 
-Y nos dara error porque esta bloqueada la IP.
+And it will return an error because the IP is blocked.
 
 ```
 PS C:\WINDOWS\System32> curl.exe -i -H 'Host: apolo.olimpo.test' http://192.168.57.11/solo-ip/
@@ -272,8 +277,9 @@ You do not have permission to access apolo.olimpo.test
 
 ```
 
-## Comprobar el acceso desde el dns
-Para esto descargamos primero curl en la maquina DNS, hacemos una tarea para ansible.
+## Checking access from DNS
+
+For this we first install curl on the DNS machine; we create an Ansible task for it.
 ```
     - name: Instalar curl
       ansible.builtin.apt:
@@ -282,10 +288,10 @@ Para esto descargamos primero curl en la maquina DNS, hacemos una tarea para ans
         update_cache: true
 
 ```
-Y despues usamos el comando:
+And then we use the command:
 ``curl -i http://apolo.olimpo.test/solo-ip/``
 
-Salida:
+Output:
 ```
 vagrant@ns1:~$ curl -i http://apolo.olimpo.test/solo-ip/
 HTTP/1.1 200 OK
@@ -300,15 +306,13 @@ Content-Type: text/html
 
 ```
 
-## Restringir el acceso a una pagina por dominio
+## Restricting access to a page by domain
 
-Aqui restringiremos una página para que no se pueda acceder desde equipos cuyo nombre de dominio
-sea olimpo.test. En particular, el servidor DNS (192.168.57.10, ns1.olimpo.test) deberá recibir una respuesta 403
-Forbidden.
+Here we will restrict a page so that it cannot be accessed from machines whose domain name is olimpo.test. In particular, the DNS server (192.168.57.10, ns1.olimpo.test) must receive a 403 Forbidden response.
 
-Primero crearemos una pagina en apolo, para ello creamos un directorio "solo-dominio" y dentro de este creamos una pagina "index.html". Dentro de este añadimos `Acceso permitido`.
+First we create a page in apolo: we create a directory "solo-dominio" and inside it a page "index.html" containing `Acceso permitido`.
 
-Y mediante ansible creamos la carpeta y luego copiamos la pagina a esta.
+With Ansible we create the folder and then copy the page into it.
 ```
     - name: Create solo-dominio directory
       ansible.builtin.file:
@@ -321,24 +325,24 @@ Y mediante ansible creamos la carpeta y luego copiamos la pagina a esta.
         dest: /var/www/apolo.olimpo.test/solo-dominio/index.html
 
 ```
-## Comprobacion resolucion inversa y directa
+## Checking reverse and forward resolution
 
-Para esto entramos en la maquina web y ejecutamos el comando ``dig -x 192.168.57.10 +short y dig ns1.olimpo.test +short ``
+For this we enter the web machine and run the commands ``dig -x 192.168.57.10 +short`` and ``dig ns1.olimpo.test +short``
 
 ```
-#Inversa
+#Reverse
 vagrant@mercurio:~$ dig -x 192.168.57.10 +short
 ns1.olimpo.test.
-#Directa
+#Forward
 vagrant@mercurio:~$ dig ns1.olimpo.test +short
 192.168.57.10
 
 ```
-## Configurar y probar restriccion
+## Configuring and testing the restriction
 
-Para configurar la restriccion seria similiar a la ip debemos añadir alfinal de "apolo.olimpo.test" lo siguiente:
+Configuring the restriction is similar to the IP one: we must add the following at the end of "apolo.olimpo.test":
 
-Esto deniega a todo cliente cuya IP resuelva inversamente a un nombre dentro de olimpo.test
+This denies every client whose IP reverse-resolves to a name inside olimpo.test.
 ```
     <Directory /var/www/apolo.olimpo.test/solo-dominio>
         <RequireAll>
@@ -348,10 +352,10 @@ Esto deniega a todo cliente cuya IP resuelva inversamente a un nombre dentro de 
     </Directory>
 
 ```
-Una vez provisionado hacemos las comprobaciones:
+Once provisioned, we run the checks:
 
-### Maquina web
-Usamos el comando `getent hosts 192.168.57.10`
+### Web machine
+We use the command `getent hosts 192.168.57.10`
 
 
 ```
@@ -359,9 +363,9 @@ vagrant@mercurio:~$ getent hosts 192.168.57.10
 192.168.57.10   ns1.olimpo.test
 ```
 
-### Maquina dns
+### DNS machine
 
-Usamos el comando `curl -i http://apolo.olimpo.test/solo-dominio/`
+We use the command `curl -i http://apolo.olimpo.test/solo-dominio/`
 ```
 vagrant@ns1:~$ curl -i http://apolo.olimpo.test/solo-dominio/
 HTTP/1.1 403 Forbidden
@@ -374,9 +378,9 @@ You do not have permission to access apolo.olimpo.tes
 
 ```
 
-### Desde el host
+### From the host
 
-Usamos el comando `curl.exe -i --resolve apolo.olimpo.test:80:192.168.57.11 http://apolo.olimpo.test/solo-dominio/`
+We use the command `curl.exe -i --resolve apolo.olimpo.test:80:192.168.57.11 http://apolo.olimpo.test/solo-dominio/`
 ```
 PS C:\WINDOWS\System32> curl.exe -i --resolve apolo.olimpo.test:80:192.168.57.11 http://apolo.olimpo.test/solo-dominio/
 HTTP/1.1 200 OK
@@ -392,9 +396,9 @@ Content-Type: text/html
 
 ```
 
-## ESTADO FINAL DE ARCHIVOS
+## FINAL STATE OF THE FILES
 
-### Provisiones 
+### Provisions
 
 Apache:
 ```
