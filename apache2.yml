@@ -40,6 +40,13 @@
         group: www-data
         mode: "0644"
 
+    - name: Install password dependencies
+      ansible.builtin.apt:
+        name:
+          - python3-passlib
+          - python3-bcrypt
+        state: present
+
     - name: Comprobar configuración de Apache
       ansible.builtin.command: apache2ctl configtest
       changed_when: false
