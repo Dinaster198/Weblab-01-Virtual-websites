@@ -74,6 +74,16 @@
         src: /vagrant/files/apolo.olimpo.test/solo-ip/index.html
         dest: /var/www/apolo.olimpo.test/solo-ip/index.html
 
+    - name: Create solo-dominio directory
+      ansible.builtin.file:
+        path:  /var/www/apolo.olimpo.test/solo-dominio
+        state: directory
+
+    - name: Copy solo-dominio page
+      ansible.builtin.copy:
+        src: /vagrant/files/apolo.olimpo.test/solo-dominio/index.html
+        dest: /var/www/apolo.olimpo.test/solo-dominio/index.html
+
     - name: Comprobar configuración de Apache
       ansible.builtin.command: apache2ctl configtest
       changed_when: false
