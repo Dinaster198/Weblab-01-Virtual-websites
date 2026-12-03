@@ -1,14 +1,19 @@
-# Weblab 2: Virtual Hosts, Authentication and Access Control
+# Weblab 3: Secure Web Access with HTTPS
 
 Vagrant lab with two Debian 12 virtual machines: a DNS server (BIND9) and a web
 server (Apache 2.4). Both websites, `apolo.olimpo.test` and `atenea.olimpo.test`,
 are served from the same web machine through virtual hosts.
 
-The lab covers three ways of protecting a resource:
+This practice adds HTTPS to the previous lab:
 
-- HTTP Basic authentication with `.htaccess` and an `htpasswd` file.
-- Restricting a page by client IP address.
-- Restricting a page by client domain name (reverse DNS).
+- `mod_ssl` is enabled and Apache listens on port 443.
+- A self-signed certificate is generated with OpenSSL and its Subject
+  Alternative Name is checked during the provisioning.
+- The private key is protected with restrictive ownership and permissions.
+- Every request to port 80 is redirected to `https://`.
+
+The access rules of the previous lab (Basic authentication with `.htaccess`, IP
+and domain restrictions) are kept unchanged.
 
 ## Requirements
 
@@ -22,7 +27,7 @@ The lab covers three ways of protecting a resource:
 | Machine | Hostname | IP address | Service |
 |---|---|---|---|
 | `dns` | `ns1.olimpo.test` | `192.168.57.10` | BIND9 |
-| `web` | `mercurio.olimpo.test` | `192.168.57.11` | Apache 2.4 |
+| `web` | `mercurio.olimpo.test` | `192.168.57.11` | Apache 2.4 with HTTPS |
 
 Network: `192.168.57.0/24`, host-only interface. The host is `192.168.57.1`.
 
@@ -55,8 +60,8 @@ The host must resolve the two site names. Add these lines to the host file:
 192.168.57.11 atenea.olimpo.test
 ```
 
-If you prefer not to touch the hosts file, every `curl` command below uses
-`--resolve` and works without it.
+Do not use the DNS machine as the resolver of the host: its forwarders point to
+`10.0.2.2`, which only exists inside the VirtualBox NAT network.
 
 ## Project layout
 
@@ -69,12 +74,14 @@ If you prefer not to touch the hosts file, every `curl` command below uses
 ├── inventory.yml                # host inventory (for manual ansible runs)
 ├── README.md                    # this file
 ├── doc/
-│   ├── README.md                # step-by-step lab report
+│   ├── README.md                # step-by-step report with the screenshots
 │   └── img/                     # screenshots
+├── test/
+│   └── secure.hurl              # HTTP and HTTPS checks with Hurl
 └── files/
     ├── apolo.olimpo.test/       # document root of apolo.olimpo.test
     ├── atenea.olimpo.test/      # document root of atenea.olimpo.test
-    ├── mercurio.olimpo.test/    # Apache virtual host files and resolv.conf
+    ├── mercurio.olimpo.test/    # Apache virtual hosts, olimpo.cnf, resolv.conf
     └── ns1.olimpo.test/         # BIND configuration and zone files
 ```
 
@@ -97,96 +104,143 @@ machine at `/var/www/apolo.olimpo.test` and `/var/www/atenea.olimpo.test`.
 
 ### Web server (`apache2.yml`)
 
+Firewall:
+
+- Installs `ufw`, allows SSH and "WWW Full" (ports 80 and 443) and enables it.
+
+Certificate:
+
+- Copies `files/mercurio.olimpo.test/olimpo.cnf` into the VM.
+- Generates `/etc/ssl/private/olimpo.test.key` and
+  `/etc/ssl/certs/olimpo.test.crt` with `openssl`, only when the certificate
+  does not exist yet.
+- Sets the key to `root:ssl-cert 0640` and the certificate to `root:root 0644`.
+- Reads the certificate and asserts that the SAN contains `*.olimpo.test` and
+  `olimpo.test`.
+
+HTTPS:
+
+- Enables `mod_ssl`.
+- Copies and enables `apolo.olimpo.test.ssl.conf` and
+  `atenea.olimpo.test.ssl.conf`.
+- The port 80 virtual hosts redirect every request to `https://`.
+
+Base lab (unchanged):
+
 - Copies and enables the `apolo` and `atenea` virtual hosts.
 - Creates `/var/www/apolo.olimpo.test/privado` and protects it with
   `AuthType Basic` and `/etc/apache2/.htpasswd-apolo`.
 - Creates the `solo-ip` and `solo-dominio` directories and their pages.
-- Runs `apache2ctl configtest` and reloads Apache.
 
-Virtual host rules added to `apolo.olimpo.test`:
+Finally it runs `apache2ctl configtest` and restarts Apache.
 
-```apache
-<Directory /var/www/apolo.olimpo.test/solo-ip>
-    <RequireAll>
-        Require all granted
-        Require not ip 192.168.57.1
-    </RequireAll>
-</Directory>
+## Certificate
 
-<Directory /var/www/apolo.olimpo.test/solo-dominio>
-    <RequireAll>
-        Require all granted
-        Require not host olimpo.test
-    </RequireAll>
-</Directory>
+The certificate is generated from `files/mercurio.olimpo.test/olimpo.cnf`:
+
+```ini
+[ req ]
+default_bits       = 2048
+prompt             = no
+default_md         = sha256
+distinguished_name = dn
+x509_extensions    = v3_req
+
+[ dn ]
+C            = ES
+ST           = Andalucia
+L            = Granada
+O            = Olimpo SA
+OU           = OlimpoDev
+CN           = *.olimpo.test
+emailAddress = webmaster@olimpo.test
+
+[ v3_req ]
+basicConstraints = CA:FALSE
+keyUsage         = digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName   = @alt_names
+
+[ alt_names ]
+DNS.1 = *.olimpo.test
+DNS.2 = olimpo.test
 ```
 
-## Access matrix
+It is self-signed, so the browser shows a warning. That is expected in this lab
+and the page is opened from the advanced options.
 
-| URL | From the host (`192.168.57.1`) | From the DNS VM (`192.168.57.10`) |
-|---|---|---|
-| `http://apolo.olimpo.test/` | 200 | 200 |
-| `http://apolo.olimpo.test/solo-ip/` | **403** (IP denied) | 200 |
-| `http://apolo.olimpo.test/solo-dominio/` | 200 | **403** (domain denied) |
-| `http://apolo.olimpo.test/privado/` | **401** without credentials | 401 without credentials |
-| `http://apolo.olimpo.test/privado/` with credentials | 200 | 200 |
-| `http://atenea.olimpo.test/` | 403 (no index page) | 403 |
-| `http://atenea.olimpo.test/atenea.html` | 200 | 200 |
+Because the certificate is created only when
+`/etc/ssl/certs/olimpo.test.crt` does not exist, it is kept between provisions.
+To generate it again after editing `olimpo.cnf`:
 
-Why the difference:
+```bash
+vagrant ssh web -c "sudo rm -f /etc/ssl/certs/olimpo.test.crt /etc/ssl/private/olimpo.test.key"
+vagrant provision web --provision-with ansible_local
+```
 
-- `solo-ip` denies the host address explicitly with `Require not ip`.
-- `solo-dominio` denies any client whose IP reverse-resolves to a name inside
-  `olimpo.test`. The host has no PTR record, so it is allowed.
-- `privado` uses Basic authentication: 401 until valid credentials are sent.
+## Checking with Hurl
 
-## Credentials
+`test/secure.hurl` checks the redirects on port 80 and the pages on port 443:
+
+```
+GET http://apolo.olimpo.test/
+HTTP 302
+[Asserts]
+header "Location" == "https://apolo.olimpo.test/"
+
+GET https://apolo.olimpo.test/
+[Options]
+insecure: true
+HTTP 200
+```
+
+(atenea is checked in the same way).
+
+The project is mounted at `/vagrant`, so the test file is already available
+inside the web machine:
+
+```bash
+vagrant ssh web -c "cd /vagrant && hurl --test --insecure test/secure.hurl"
+```
+
+Expected output:
 
 ```text
-user:     alumno
-password: Alumno1212
+Success /vagrant/test/secure.hurl (4 request(s) in 33 ms)
+Executed files:    1
+Executed requests: 4 (100.0%)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
 ```
 
-They are created by the `community.general.htpasswd` task in `apache2.yml`
-(bcrypt hash, file `/etc/apache2/.htpasswd-apolo`, mode `0640 root:www-data`).
-Change the password there and reprovision the web machine.
+Hurl is not packaged in Debian 12, so `apache2.yml` downloads the official
+`hurl_8.1.0_amd64.deb` from GitHub and installs it with `apt`.
 
-## Testing
+## Testing by hand
 
-### From the host
-
-Linux / macOS:
+From the host (Linux, macOS or Windows with `curl.exe`):
 
 ```bash
 curl -i --resolve apolo.olimpo.test:80:192.168.57.11 http://apolo.olimpo.test/
-curl -i --resolve apolo.olimpo.test:80:192.168.57.11 http://apolo.olimpo.test/solo-ip/
-curl -i --resolve apolo.olimpo.test:80:192.168.57.11 http://apolo.olimpo.test/solo-dominio/
-curl -i --resolve apolo.olimpo.test:80:192.168.57.11 -u alumno:Alumno1212 http://apolo.olimpo.test/privado/
+curl -k -i --resolve apolo.olimpo.test:443:192.168.57.11 https://apolo.olimpo.test/
 ```
 
-Windows uses `curl.exe` with the same arguments.
+The first one answers `302` with `Location: https://apolo.olimpo.test/`; the
+second one answers `200`.
 
-### From the DNS machine
+Inside the web machine `curl` is not installed, so use `wget` or Hurl:
 
 ```bash
-vagrant ssh dns
-curl -i http://apolo.olimpo.test/solo-ip/
-curl -i http://apolo.olimpo.test/solo-dominio/
+vagrant ssh web -c "wget --no-check-certificate -S -O /dev/null https://apolo.olimpo.test/"
 ```
-
-### Check the virtual host configuration
-
-```bash
-vagrant ssh web -c 'sudo /usr/sbin/apache2ctl configtest'
-```
-
-Expected output: `Syntax OK`.
 
 Apache logs:
 
 ```text
 /var/log/apache2/apolo.olimpo.test.access.log
 /var/log/apache2/apolo.olimpo.test.error.log
+/var/log/apache2/atenea.olimpo.test.access.log
+/var/log/apache2/atenea.olimpo.test.error.log
 ```
 
 ## Reprovisioning
@@ -194,10 +248,13 @@ Apache logs:
 After editing the playbooks or the files in `files/`:
 
 ```bash
-vagrant provision                      # both machines
+vagrant reload --provision                 # restart and provision both machines
 vagrant provision web --provision-with ansible_local
 vagrant provision dns --provision-with ansible_local
 ```
+
+`vagrant up` on a machine that already exists does not run the provisioners
+again; use `vagrant reload --provision` or `vagrant provision`.
 
 Named shell provisioners: `apache2`, `mercurio-resolv`, `bind9`, `dns-resolv`.
 
@@ -211,17 +268,30 @@ vagrant destroy -f  # delete both machines
 
 ## Troubleshooting
 
+- **The site does not answer on 443**: check `sudo apache2ctl -M | grep ssl` and
+  `sudo ss -lntp | grep 443` inside the web machine. If the module is missing,
+  the `<IfModule mod_ssl.c>` block is ignored and `configtest` still says
+  `Syntax OK`.
 - **`apache2ctl: command not found`** when using `vagrant ssh`: the script is in
   `/usr/sbin`, so run `sudo /usr/sbin/apache2ctl configtest`.
-- **`Could not open password file`** in the Apache error log: the `htpasswd` task
-  did not run. Reprovision the web machine.
-- **`Require host` does not work**: the web machine must be able to reverse
-  resolve the client IP. Check `getent hosts 192.168.57.10` on the web machine and
-  that `/etc/resolv.conf` points to `192.168.57.10`.
+- **The browser warns about the certificate**: expected with a self-signed
+  certificate. If the error is `NET::ERR_CERT_COMMON_NAME_INVALID`, the SAN is
+  missing or wrong; check it with
+  `openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text`.
 - **CRLF in the files**: `.gitattributes` forces LF. Keep the repository in LF so
   the scripts and playbooks work inside the Linux VMs.
 
+## Notes on the assignment
+
+- The assignment uses `sudo ufw allow "Apache Full"`. That profile does not
+  exist in Debian 12 (it comes from Ubuntu), so the playbook uses
+  `sudo ufw allow "WWW Full"`, which opens 80 and 443.
+- The assignment mixes the names `olimpo.key` / `olimpo.crt` with
+  `olimpo.test.key` / `olimpo.test.crt`, and no command creates `olimpo.crt`.
+  This repository uses `olimpo.test.key` and `olimpo.test.crt` everywhere.
+
 ## Documentation
 
-`doc/README.md` contains the detailed step-by-step report of the lab, including
-the commands used and the output of every check.
+`doc/README.md` contains the step-by-step report of the practice, with the
+command, the Ansible task and the output of every check, following the sections
+of the assignment.

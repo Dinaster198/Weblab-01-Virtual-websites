@@ -45,6 +45,20 @@
         group: root
         mode: "0644"
 
+    - name: Read the certificate
+      ansible.builtin.command: >-
+        openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text
+      register: olimpo_certificate
+      changed_when: false
+
+    - name: Check the Subject Alternative Name
+      ansible.builtin.assert:
+        that:
+          - "'DNS:*.olimpo.test' in olimpo_certificate.stdout"
+          - "'DNS:olimpo.test' in olimpo_certificate.stdout"
+        success_msg: "SAN correcto: *.olimpo.test, olimpo.test"
+        fail_msg: "El certificado no contiene el SAN esperado"
+
     - name: Copy the SSL configuration of apolo
       ansible.builtin.copy:
         src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.ssl.conf
