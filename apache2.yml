@@ -22,7 +22,16 @@
       ansible.builtin.command: ufw --force enable
       changed_when: false
 
-      
+    - name: Generate the self-signed certificate
+      ansible.builtin.command: >-
+        openssl req -x509 -nodes -days 825 -newkey rsa:2048
+        -keyout /etc/ssl/private/olimpo.test.key
+        -out /etc/ssl/certs/olimpo.test.crt
+        -config /vagrant/files/mercurio.olimpo.test/olimpo.cnf
+      args:
+        creates: /etc/ssl/certs/olimpo.test.crt
+
+
     - name: Copiar configuración del sitio apolo
       ansible.builtin.copy:
         src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.conf

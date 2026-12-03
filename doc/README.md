@@ -116,3 +116,58 @@ DNS.1 = *.olimpo.test
 DNS.2 = olimpo.test
 
 ```
+
+Despues para crear el certificado usamos el comando:
+Dentro de la VM:
+
+``
+sudo openssl req -x509 -nodes \
+-days 365 \
+-newkey rsa:2048 \
+-keyout /etc/ssl/private/olimpo.key \
+-out /etc/ssl/certs/olimpo.test.crt
+``
+
+Tarea ansible:
+```
+    - name: Generate the self-signed certificate
+      ansible.builtin.command: >-
+        openssl req -x509 -nodes -days 825 -newkey rsa:2048
+        -keyout /etc/ssl/private/olimpo.test.key
+        -out /etc/ssl/certs/olimpo.test.crt
+        -config /vagrant/files/mercurio.olimpo.test/olimpo.cnf
+      args:
+        creates: /etc/ssl/certs/olimpo.test.crt #evita regenerar el certificado en cada provision
+
+```
+
+Ahora verificaremos que el SAN quedo grabado correctamente: 
+Comando en la VM de web: ``openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text | grep -A 2 "Subject Alternative Name"``
+
+```
+vagrant@mercurio:~$ openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text | grep -A 2 "Subject Alternative Name"
+            X509v3 Subject Alternative Name: 
+                DNS:*.olimpo.test, DNS:olimpo.test
+            X509v3 Subject Key Identifier: 
+
+```
+
+Tarea de ansible para la comprobacion:
+```
+    - name: Read the certificate
+      ansible.builtin.command: >-
+        openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text
+      register: olimpo_certificate
+      changed_when: false
+
+    - name: Check the Subject Alternative Name
+      ansible.builtin.assert:
+        that:
+          - "'DNS:*.olimpo.test' in olimpo_certificate.stdout"
+          - "'DNS:olimpo.test' in olimpo_certificate.stdout"
+        success_msg: "SAN correcto: *.olimpo.test, olimpo.test"
+        fail_msg: "El certificado no contiene el SAN esperado"
+
+```
+
+## 2.3 Aseugrar los ficheros de claves
