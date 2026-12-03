@@ -1,0 +1,25 @@
+[ req ]
+default_bits       = 2048
+prompt             = no
+default_md         = sha256
+distinguished_name = dn
+x509_extensions    = v3_req
+
+[ dn ]
+C            = ES
+ST           = Andalucia
+L            = Granada
+O            = Olimpo SA
+OU           = OlimpoDev
+CN           = *.olimpo.test
+emailAddress = webmaster@olimpo.test
+
+[ v3_req ]
+basicConstraints = CA:FALSE
+keyUsage         = digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName   = @alt_names
+
+[ alt_names ]
+DNS.1 = *.olimpo.test
+DNS.2 = olimpo.test

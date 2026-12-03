@@ -4,6 +4,25 @@
   become: true
 
   tasks:
+    - name: Install ufw
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+        update_cache: true
+
+    - name: Allow SSH through the firewall
+      ansible.builtin.command: ufw allow ssh
+      changed_when: false
+
+    - name: Allow HTTP and HTTPS through the firewall
+      ansible.builtin.command: ufw allow "WWW Full"
+      changed_when: false
+
+    - name: Enable the firewall
+      ansible.builtin.command: ufw --force enable
+      changed_when: false
+
+      
     - name: Copiar configuración del sitio apolo
       ansible.builtin.copy:
         src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.conf
