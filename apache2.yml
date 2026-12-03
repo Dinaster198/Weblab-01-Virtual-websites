@@ -31,6 +31,46 @@
       args:
         creates: /etc/ssl/certs/olimpo.test.crt
 
+    - name: Protect the private key
+      ansible.builtin.file:
+        path: /etc/ssl/private/olimpo.test.key
+        owner: root
+        group: ssl-cert
+        mode: "0640"
+
+    - name: Set the certificate permissions
+      ansible.builtin.file:
+        path: /etc/ssl/certs/olimpo.test.crt
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy the SSL configuration of apolo
+      ansible.builtin.copy:
+        src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.ssl.conf
+        dest: /etc/apache2/sites-available/
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy the SSL configuration of atenea
+      ansible.builtin.copy:
+        src: /vagrant/files/mercurio.olimpo.test/atenea.olimpo.test.ssl.conf
+        dest: /etc/apache2/sites-available/
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable the SSL virtual hosts
+      ansible.builtin.command: "a2ensite {{ item }}"
+      args:
+        creates: "/etc/apache2/sites-enabled/{{ item }}"
+      loop:
+        - apolo.olimpo.test.ssl.conf
+        - atenea.olimpo.test.ssl.conf
+
 
     - name: Copiar configuración del sitio apolo
       ansible.builtin.copy:
@@ -130,11 +170,16 @@
         group: www-data
         mode: "0644"
 
+    - name: Enable the SSL module
+      ansible.builtin.command: a2enmod ssl
+      args:
+        creates: /etc/apache2/mods-enabled/ssl.load
+
     - name: Comprobar configuración de Apache
       ansible.builtin.command: apache2ctl configtest
       changed_when: false
 
-    - name: Recargar Apache
+    - name: Reiniciar Apache
       ansible.builtin.service:
         name: apache2
-        state: reloaded
+        state: restarted

@@ -170,4 +170,199 @@ Tarea de ansible para la comprobacion:
 
 ```
 
-## 2.3 Aseugrar los ficheros de claves
+## 2.3 Asegurar los ficheros de claves
+Aseguraremos los ficheros con permisos más restrictivos. Cambiaremos el usuario y grupo de pertenencia de los certificados y los permisos de acceso.
+Comando para la VM:
+
+``
+sudo chown root:ssl-cert /etc/ssl/private/olimpo.test.key |
+sudo chmod 640 /etc/ssl/private/olimpo.test.key |
+sudo chown root:root /etc/ssl/certs/olimpo.test.crt |
+sudo chmod 644 /etc/ssl/certs/olimpo.test.crt |
+``
+Tarea de ansible:
+
+```
+    - name: Protect the private key
+      ansible.builtin.file:
+        path: /etc/ssl/private/olimpo.test.key
+        owner: root
+        group: ssl-cert
+        mode: "0640"
+
+    - name: Set the certificate permissions
+      ansible.builtin.file:
+        path: /etc/ssl/certs/olimpo.test.crt
+        owner: root
+        group: root
+        mode: "0644"
+
+```
+
+## Configurar Apache para usar SSl
+Para activar nuestro sitio virtual necesitamos un fichero de configuración. Haremos una copia del fichero /etc/apache2/sites-available/default-ssl.conf para crear nuestra apolo.olimpo.test.ssl.conf. Editaremos el fichero apolo.olimpo.test.ssl.conf. Esto ira en "mercurio.olimpo.test".
+```
+<IfModule mod_ssl.c>
+    <VirtualHost _default_:443>
+        ServerAdmin webmaster@olimpo.test
+        ServerName apolo.olimpo.test
+        DocumentRoot /var/www/apolo.olimpo.test
+
+        ErrorLog ${APACHE_LOG_DIR}/apolo.olimpo.test.error.log
+        CustomLog ${APACHE_LOG_DIR}/apolo.olimpo.test.access.log combined
+
+        SSLEngine on
+        SSLCertificateFile /etc/ssl/certs/olimpo.test.crt
+        SSLCertificateKeyFile /etc/ssl/private/olimpo.test.key
+
+        <Directory /var/www/apolo.olimpo.test>
+            SSLRequireSSL
+        </Directory>
+    </VirtualHost>
+</IfModule>
+
+```
+Tarea de ansible que copia el archivo a la VM:
+```
+    - name: Copy the SSL configuration of apolo
+      ansible.builtin.copy:
+        src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.ssl.conf
+        dest: /etc/apache2/sites-available/
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+
+```
+## Habilitar cambios en Apache
+Necesitamos habilitar el módulo ssl para las páginas seguras.
+
+Comando: `sudo a2enmod ssl`
+
+Lo siguiente es habilitar nuestro servidor virtual con SSL.
+
+Comando:`sudo a2ensite apolo.olimpo.test.ssl.conf`
+
+Mediante el comando apache2ctl configtest permite probar si hay fallos de configuración.
+
+Comando: `sudo apache2ctl configtest`
+
+Y reinciamos el servidor para aplicar los cambios.
+
+Comando: `sudo systemctl reload apache2`
+
+Tarea ansible para habilitar el SSL en host virtuales:
+
+```
+    - name: Enable the SSL virtual hosts
+      ansible.builtin.command: "a2ensite {{ item }}"
+      args:
+        creates: "/etc/apache2/sites-enabled/{{ item }}"
+      loop:
+        - apolo.olimpo.test.ssl.conf
+
+```
+Tambien habilitamos el modulo SSL:
+```
+    - name: Enable the SSL module
+      ansible.builtin.command: a2enmod ssl
+      args:
+        creates: /etc/apache2/mods-enabled/ssl.load
+
+```
+Captura de la pagina funcionando con https:
+![https.work](img/image1.png)
+![alt text](img/image.png)
+
+## Redirigir HTTP a HTTPS
+Actualmente, nuestra configuración solo responde a solicitudes HTTPS en el puerto 443.
+Es una buena práctica responder también en el puerto 80, incluso si se desea forzar que
+todo el tráfico esté cifrado. Vamos a configurar un VirtualHost para atender estas
+solicitudes no cifradas y redirigirlas a HTTPS.
+
+Para esto vamos a modificar "apolo.olimpo.test.conf":
+
+Añadimos redirect.
+```
+
+    ServerName apolo.olimpo.test
+
+    Redirect / https://apolo.olimpo.test/
+
+    DocumentRoot /var/www/apolo.olimpo.test
+
+```
+Ejecutamos configtest y reload de apache2:
+
+```
+vagrant@mercurio:~$ sudo apachectl configtest
+sudo systemctl reload apache2
+Syntax OK
+vagrant@mercurio:~$ 
+```
+
+
+## Configuracion de atenea
+Ahora lo mismo pero para Atenea, creamos atenea.olimpo.test.ssl.conf
+```
+<IfModule mod_ssl.c>
+    <VirtualHost _default_:443>
+        ServerAdmin webmaster@olimpo.test
+        ServerName atenea.olimpo.test
+        DocumentRoot /var/www/atenea.olimpo.test
+
+        ErrorLog ${APACHE_LOG_DIR}/atenea.olimpo.test.error.log
+        CustomLog ${APACHE_LOG_DIR}/atenea.olimpo.test.access.log combined
+
+        SSLEngine on
+        SSLCertificateFile /etc/ssl/certs/olimpo.test.crt
+        SSLCertificateKeyFile /etc/ssl/private/olimpo.test.key
+
+        <Directory /var/www/atenea.olimpo.test>
+            SSLRequireSSL
+        </Directory>
+    </VirtualHost>
+</IfModule>
+
+```
+Despues añadimos el redirect en "atenea.olimpo.test.conf"
+```
+    ServerName atenea.olimpo.test
+    Redirect / https://atenea.olimpo.test/
+    DocumentRoot /var/www/atenea.olimpo.test
+
+```
+Creamos la tarea de ansible para copiar la configuracion SSl de atenea:
+```
+    - name: Copy the SSL configuration of atenea
+      ansible.builtin.copy:
+        src: /vagrant/files/mercurio.olimpo.test/atenea.olimpo.test.ssl.conf
+        dest: /etc/apache2/sites-available/
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+
+```
+Y modifcamos la tarea de ansible de activacion de SSL y añadimos a atenea.
+```
+    - name: Enable the SSL virtual hosts
+      ansible.builtin.command: "a2ensite {{ item }}"
+      args:
+        creates: "/etc/apache2/sites-enabled/{{ item }}"
+      loop:
+        - apolo.olimpo.test.ssl.conf
+        - atenea.olimpo.test.ssl.conf
+```
+
+Comprobacion:
+```
+vagrant@mercurio:~$ sudo a2ensite atenea.olimpo.test.ssl.conf
+Site atenea.olimpo.test.ssl already enabled
+vagrant@mercurio:~$ sudo apache2ctl configtest
+Syntax OK
+vagrant@mercurio:~$ sudo systemctl reload apache2
+```
+Atenea web:
+![atenea-web](img/image%20copy.png)
+![atenea-web](img/image%20copy%202.png)
