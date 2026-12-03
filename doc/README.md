@@ -366,3 +366,59 @@ vagrant@mercurio:~$ sudo systemctl reload apache2
 Atenea web:
 ![atenea-web](img/image%20copy.png)
 ![atenea-web](img/image%20copy%202.png)
+
+## Comprobaciones con HURL
+Para esto creamos la tarea de ansibles de descargar hurl y installar.
+
+```
+    - name: Download Hurl
+      ansible.builtin.get_url:
+        url: https://github.com/Orange-OpenSource/hurl/releases/download/8.1.0/hurl_8.1.0_amd64.deb
+        dest: /tmp/hurl_8.1.0_amd64.deb
+        mode: "0644"
+
+    - name: Install Hurl
+      ansible.builtin.apt:
+        deb: /tmp/hurl_8.1.0_amd64.deb
+
+```
+
+Despues creamos el archivo secure.hurl.
+
+```
+GET http://apolo.olimpo.test/
+HTTP 302
+[Asserts]
+header "Location" == "https://apolo.olimpo.test/"
+
+GET https://apolo.olimpo.test/
+[Options]
+insecure: true
+HTTP 200
+
+GET http://atenea.olimpo.test/
+HTTP 302
+[Asserts]
+header "Location" == "https://atenea.olimpo.test/"
+
+GET https://atenea.olimpo.test/
+[Options]
+insecure: true
+HTTP 200
+```
+Una vez provisionado entramos en la maquina web despues en vagrant y despues en la carpeta test y ejecutamos el siguiente comando:
+``hurl --test --insecuresecure.hurl
+``
+
+```
+vagrant@mercurio:/vagrant/test$ hurl --test --insecure secure.hurl
+Success secure.hurl (4 request(s) in 30 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 4 (129.0/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          31 ms (0h:0m:0s:31ms)
+
+vagrant@mercurio:/vagrant/test$ 
+```
