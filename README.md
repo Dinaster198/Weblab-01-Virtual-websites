@@ -1,19 +1,20 @@
-# Weblab 3: Secure Web Access with HTTPS
+# Weblab 4: Apache Monitoring
 
 Vagrant lab with two Debian 12 virtual machines: a DNS server (BIND9) and a web
 server (Apache 2.4). Both websites, `apolo.olimpo.test` and `atenea.olimpo.test`,
 are served from the same web machine through virtual hosts.
 
-This practice adds HTTPS to the previous lab:
+This practice adds Apache monitoring to the previous lab:
 
-- `mod_ssl` is enabled and Apache listens on port 443.
-- A self-signed certificate is generated with OpenSSL and its Subject
-  Alternative Name is checked during the provisioning.
-- The private key is protected with restrictive ownership and permissions.
-- Every request to port 80 is redirected to `https://`.
+- `curl` is installed in the web machine to generate traffic and query the
+  server.
+- `mod_status` is enabled and a `/server-status` location is added to the
+  `apolo` virtual host.
+- The access and error logs of the virtual host are used to obtain metrics.
+- `apachetop` can be used to watch requests in real time.
 
-The access rules of the previous lab (Basic authentication with `.htaccess`, IP
-and domain restrictions) are kept unchanged.
+The HTTPS configuration and the access rules of the previous lab (Basic
+authentication with `.htaccess`, IP and domain restrictions) are kept unchanged.
 
 ## Requirements
 
@@ -27,7 +28,7 @@ and domain restrictions) are kept unchanged.
 | Machine | Hostname | IP address | Service |
 |---|---|---|---|
 | `dns` | `ns1.olimpo.test` | `192.168.57.10` | BIND9 |
-| `web` | `mercurio.olimpo.test` | `192.168.57.11` | Apache 2.4 with HTTPS |
+| `web` | `mercurio.olimpo.test` | `192.168.57.11` | Apache 2.4 with HTTPS and monitoring |
 
 Network: `192.168.57.0/24`, host-only interface. The host is `192.168.57.1`.
 
@@ -107,6 +108,14 @@ machine at `/var/www/apolo.olimpo.test` and `/var/www/atenea.olimpo.test`.
 Firewall:
 
 - Installs `ufw`, allows SSH and "WWW Full" (ports 80 and 443) and enables it.
+
+Monitoring:
+
+- Installs `curl`.
+- Enables `mod_status` with `a2enmod status`, only when the module is not
+  enabled yet.
+- Adds a `/server-status` location to the `apolo` virtual host, restricted to
+  `192.168.57.0/24`.
 
 Certificate:
 
@@ -228,19 +237,63 @@ curl -k -i --resolve apolo.olimpo.test:443:192.168.57.11 https://apolo.olimpo.te
 The first one answers `302` with `Location: https://apolo.olimpo.test/`; the
 second one answers `200`.
 
-Inside the web machine `curl` is not installed, so use `wget` or Hurl:
+Inside the web machine `curl` is installed by the playbook:
 
 ```bash
-vagrant ssh web -c "wget --no-check-certificate -S -O /dev/null https://apolo.olimpo.test/"
+vagrant ssh web -c "curl -k -s -o /dev/null -w '%{http_code}\n' https://apolo.olimpo.test/"
 ```
 
-Apache logs:
+## Monitoring
+
+The status page is provided by `mod_status`:
+
+```bash
+vagrant ssh web -c "curl -s 'http://localhost/server-status?auto'"
+```
+
+The `?auto` parameter returns plain `key: value` metrics (`Total Accesses`,
+`ReqPerSec`, `BytesPerSec`, `BusyWorkers`, `IdleWorkers`, `CPULoad`, ...). The
+HTML page is available at `http://localhost/server-status` from the web machine.
+
+Debian's `status.conf` keeps `Require local`, so the status page is only
+available from the machine itself. The `apolo` virtual host overrides that
+location with `Require ip 192.168.57.0/24`, but port 80 redirects every request
+to HTTPS with `Redirect /`. As a result,
+`curl http://apolo.olimpo.test/server-status?auto` answers `302`, and the
+redirected HTTPS request gets `403` because it does not come from the local
+machine. Read the metrics through `localhost` from the web machine.
+
+Logs:
 
 ```text
 /var/log/apache2/apolo.olimpo.test.access.log
 /var/log/apache2/apolo.olimpo.test.error.log
 /var/log/apache2/atenea.olimpo.test.access.log
 /var/log/apache2/atenea.olimpo.test.error.log
+```
+
+Common metrics, run inside the web machine (`vagrant ssh web`):
+
+```bash
+# HTTP status codes
+sudo awk '{print $9}' /var/log/apache2/apolo.olimpo.test.access.log | sort | uniq -c | sort -nr | head -10
+
+# 5xx responses
+sudo awk '$9 ~ /^5[0-9][0-9]$/' /var/log/apache2/apolo.olimpo.test.access.log | wc -l
+
+# Established connections on port 80
+ss -tan state established '( sport = :80 or dport = :80 )' | tail -n +2 | wc -l
+
+# Apache processes
+top -b -n 1 -u www-data
+```
+
+`apachetop` is available in Debian 12, but the playbook does not install it. To
+use it:
+
+```bash
+vagrant ssh web -c "sudo apt-get install -y apachetop"
+vagrant ssh web -c "sudo apachetop -f /var/log/apache2/apolo.olimpo.test.access.log"
 ```
 
 ## Reprovisioning
@@ -289,6 +342,15 @@ vagrant destroy -f  # delete both machines
 - The assignment mixes the names `olimpo.key` / `olimpo.crt` with
   `olimpo.test.key` / `olimpo.test.crt`, and no command creates `olimpo.crt`.
   This repository uses `olimpo.test.key` and `olimpo.test.crt` everywhere.
+- The assignment suggests `Require local` for `/server-status`. That only
+  allows `127.0.0.1` and `::1`, so a request to `apolo.olimpo.test` would get
+  `403`. The `apolo` virtual host uses `Require ip 192.168.57.0/24` instead.
+- The port 80 virtual host redirects every request with `Redirect /`, and the
+  redirect is processed before the status handler. The status page is therefore
+  read through `localhost` from the web machine, not through
+  `http://apolo.olimpo.test/server-status`.
+- `apachetop` is not installed by the playbook, so it has to be installed
+  manually to follow the traffic section of the report.
 
 ## Documentation
 

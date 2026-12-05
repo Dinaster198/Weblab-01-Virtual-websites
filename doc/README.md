@@ -1,15 +1,15 @@
-# Pruebas de monitorización apache
-Para esto las haremos en la maquina de web, primero debmos generar algo de trafico, para que los logs no esten vacios, esto lo haremos mediante `curl`.
+# Apache monitoring tests
+For this we will work on the web machine. First we must generate some traffic so that the logs are not empty; we will do this with `curl`.
 `curl -k https://apolo.olimpo.test/ >/dev/null |
 curl -k https://apolo.olimpo.test/apolo1.txt >/dev/null`
 
-## Rendimiento de solicitudes
-El siguiente comando  mostrará los códigos de estado HTTP más comunes devueltos, lo que te
-ayudará a identificar problemas
+## Request performance
+The following command will show the most common HTTP status codes returned, which will
+help you identify problems
 
 `awk '{print $9}' /var/log/apache2/apolo.olimpo.test.access.log | sort | uniq -c | sort -nr | head -10`
 
-Salida:
+Output:
 
 ```
 vagrant@mercurio:~$ sudo awk '{print $9}' /var/log/apache2/apolo.olimpo.test.access.log | sort | uniq -c | sort -nr | head -10
@@ -17,26 +17,26 @@ vagrant@mercurio:~$ sudo awk '{print $9}' /var/log/apache2/apolo.olimpo.test.acc
       2 404
       2 302
 ```
-Estas son las solicitudes que gestiona nuestro servidor.
+These are the requests handled by our server.
 
-## Tiempo de respuesta
+## Response time
 
-## Conexiones activas
-Para verifcar las conexiones activas se utiliza el siguiente comando:
+## Active connections
+To check the active connections, the following command is used:
 `ss -tan state established '( sport = :80 or dport = :80 )' | tail -n +2 | wc -l
 `
-Salida:
+Output:
 ```
 vagrant@mercurio:~$ ss -tan state established '( sport = :80 or dport = :80 )' | tail -n +2 | wc -l
 0
 ```
 
-## Uso de la CPU y Memoria
-Monitoriza el uso de CPU y memoria en tiempo real con el comando:
+## CPU and memory usage
+Monitor CPU and memory usage in real time with the command:
 `top -u www-data`.
-Esto mostrará el consumo de recursos de Apache para el usuario www-data, que
-normalmente ejecuta el servidor web.
-Salida:
+This will show the resource consumption of Apache for the www-data user, which
+normally runs the web server.
+Output:
 ```
 Tasks:  80 total,   1 running,  79 sleeping,   0 stopped,   0 zombie
 %Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
@@ -49,25 +49,25 @@ MiB Swap:      0.0 total,      0.0 free,      0.0 used.    672.6 avail Mem
   14333 www-data  20   0 1219444  11652   6672 S   0.0   1.2   0:00.01 apache2  
 ```
 
-## Tasas de error (códigos de estado 4xx, 5xx)
-Un exceso de 4xx (errores de cliente) o 5xx (errores de servidor) puede indicar
-configuraciones incorrectas, endpoints dañados o incluso ataques. 
-Para identificar errores recurrentes en el servidor usamos:
+## Error rates (4xx, 5xx status codes)
+An excess of 4xx (client errors) or 5xx (server errors) can indicate
+incorrect configurations, broken endpoints or even attacks. 
+To identify recurring errors on the server we use:
 `grep " 5[0-9][0-9] " /var/log/apache2/apolo.olimpo.test.access.log | wc -l`
 
-Salida:
+Output:
 ```
 vagrant@mercurio:~$ sudo grep " 5[0-9][0-9] " /var/log/apache2/apolo.olimpo.test.access.log | wc -l
 4
 ```
-## Picos de tráfico y cuellos de botella
-Monitorizar los patrones de tráfico te ayuda a predecir posibles problemas y a escalar en
-consecuencia
-Usa apachetop para ver estadísticas de solicitudes en tiempo real:
+## Traffic peaks and bottlenecks
+Monitoring traffic patterns helps you predict possible problems and scale
+accordingly
+Use apachetop to see request statistics in real time:
 
 `apachetop -f /var/log/apache2/apolo.olimpo.test.access.log`
 
-Salida:
+Output:
 
 ```
 last hit: 00:00:00         atop runtime:  0 days, 00:00:00             00:20:00
@@ -78,15 +78,15 @@ R (  1s):       0 reqs (   0.0/sec)          0.0B (    0.0B/sec)       0.0B/req
 
 
 ```
-## Supervision de registros apache
-Los registros son tu primera línea de defensa al depurar problemas de rendimiento de
-Apache. Los dos archivos de registro principales son:
+## Apache log monitoring
+Logs are your first line of defense when debugging Apache performance problems.
+The two main log files are:
 
-### Registros de accesso (access.log)
-Lugar de almacenamiento: `/var/log/apache2/apolo.olimpo.test.access.log
-Comando para ver registro:`tail -f /var/log/apache2/apolo.olimpo.test.access.log
+### Access logs (access.log)
+Storage location: `/var/log/apache2/apolo.olimpo.test.access.log
+Command to view the log:`tail -f /var/log/apache2/apolo.olimpo.test.access.log
 `
-Salida:
+Output:
 ```
 vagrant@mercurio:~$ sudo tail -f /var/log/apache2/apolo.olimpo.test.access.log
 192.168.57.1 - - [03/Dec/2026:21:09:13 +0000] "GET /icons/blank.gif HTTP/1.1" 200 453 "https://apolo.olimpo.test/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0"
@@ -102,14 +102,14 @@ vagrant@mercurio:~$ sudo tail -f /var/log/apache2/apolo.olimpo.test.access.log
 
 ```
 
-### Registros de errores (error.log)
-Lugar de almacenamiento: `/var/log/apache2/apolo.olimpo.test.error.log
+### Error logs (error.log)
+Storage location: `/var/log/apache2/apolo.olimpo.test.error.log
 `
 
-Comando para ver registro:`tail -f /var/log/apache2/apolo.olimpo.test.error.log
+Command to view the log:`tail -f /var/log/apache2/apolo.olimpo.test.error.log
 `
 
-Salida:
+Output:
 ```
 vagrant@mercurio:~$ sudo tail -f /var/log/apache2/apolo.olimpo.test.error.log
 [Thu Dec 03 21:02:20.809547 2026] [authz_host:error] [pid 5421:tid 5444] [client 192.168.57.1:64916] AH01753: access check of 'olimpo.test' to /solo-dominio/ failed, reason: unable to get the remote host name
@@ -118,47 +118,47 @@ vagrant@mercurio:~$ sudo tail -f /var/log/apache2/apolo.olimpo.test.error.log
 
 ```
 
-## Grep para problemas especificos
-Buscar errores 5xx:
+## Grep for specific problems
+Search for 5xx errors:
 `grep " 5[0-9][0-9] " /var/log/apache2/apolo.olimpo.test.access.log
 `
 
 
-## Buscar trafico de bots
-Comando para buscar trafico de bots: `grep -i "bot" /var/log/apache2/apolo.olimpo.test.access.log
+## Search for bot traffic
+Command to search for bot traffic: `grep -i "bot" /var/log/apache2/apolo.olimpo.test.access.log
 `
 
-## Configuracion inicial
-Partimos de la configuración de red y de la configuración del servidor web de la
-actividad previa.
+## Initial configuration
+We start from the network configuration and the web server configuration of the
+previous activity.
 
-### Configuración del módulo status de Apache
+### Apache status module configuration
 
-Lo primero seria habilitar el modulo status: `sudo a2enmod status
+The first thing would be to enable the status module: `sudo a2enmod status
 `
-Tarea ansible:
+Ansible task:
 ```
     - name: Enable the status module
       ansible.builtin.command: a2enmod status
-      args: #comprueba si existe el archivo, si no exite lo se realiza la tarea.
+      args: #checks whether the file exists; if it does not exist, the task is run.
         creates: /etc/apache2/mods-enabled/status.load
 ```
 
-Configura la ubicación en el archivo de configuración del sitio, modificamos apolo.olimpo.test.conf y añadimos:
+Configure the location in the site configuration file: we modify apolo.olimpo.test.conf and add:
 ```
 <Location "/server-status">
     SetHandler server-status
-    Require ip 192.168.57.0/24   #red especifca podemos usar require local para solo accesode la maquina local
+    Require ip 192.168.57.0/24   #specific network; we can use require local to allow access only from the local machine
 </Location>
 
 
 ```
-Despues reiniciamos apache para aplicar cambios. `sudo systemctl restart apache2`
+Then we restart apache to apply the changes. `sudo systemctl restart apache2`
  
-Ahora verificamos que la pagina de estado esta disponible navegando a: `http://apolo.olimpo.test/server-status` o usando curl `curl "http://apolo.olimpo.test/server-status?auto"
+Now we verify that the status page is available by browsing to: `http://apolo.olimpo.test/server-status` or using curl `curl "http://apolo.olimpo.test/server-status?auto"
 `
 
-Salida curl:
+curl output:
 
 ```
 vagrant@mercurio:~$ curl "http://apolo.olimpo.test/server-status?auto"
@@ -174,6 +174,6 @@ vagrant@mercurio:~$ curl "http://apolo.olimpo.test/server-status?auto"
 
 ```
 
-Salida web:
+Web output:
 
 ![web-status](img/image.png)
