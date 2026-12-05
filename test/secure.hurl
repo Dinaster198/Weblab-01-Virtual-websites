@@ -17,3 +17,15 @@ GET https://atenea.olimpo.test/
 [Options]
 insecure: true
 HTTP 200
+
+GET http://apolo.olimpo.test/server-status?auto
+HTTP 200
+[Asserts]
+body contains "Total Accesses"
+
+GET https://apolo.olimpo.test/server-status?auto
+[Options]
+insecure: true
+HTTP 200
+[Asserts]
+body contains "Total Accesses"
