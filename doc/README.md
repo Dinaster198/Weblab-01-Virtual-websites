@@ -1,479 +1,179 @@
-# Secure Web Access with HTTPS
+# Pruebas de monitorización apache
+Para esto las haremos en la maquina de web, primero debmos generar algo de trafico, para que los logs no esten vacios, esto lo haremos mediante `curl`.
+`curl -k https://apolo.olimpo.test/ >/dev/null |
+curl -k https://apolo.olimpo.test/apolo1.txt >/dev/null`
 
-## 2.1 Prerequisites
+## Rendimiento de solicitudes
+El siguiente comando  mostrará los códigos de estado HTTP más comunes devueltos, lo que te
+ayudará a identificar problemas
 
-For this task we need the previous lab working properly. Once it is checked, we
-start preparing the security and install a firewall, where we open the ssh, http
-and https ports.
+`awk '{print $9}' /var/log/apache2/apolo.olimpo.test.access.log | sort | uniq -c | sort -nr | head -10`
 
-This is done with Ansible tasks in `apache2.yml`.
-
-Commands inside the VM:
-
-```
-sudo apt install ufw
-sudo ufw allow ssh
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
-sudo ufw enable
-sudo ufw status
-```
-
-Ansible tasks:
-
-```yaml
-    - name: Install ufw
-      ansible.builtin.apt:
-        name: ufw
-        state: present
-        update_cache: true
-
-    - name: Allow SSH through the firewall
-      ansible.builtin.command: ufw allow ssh
-      changed_when: false
-
-    - name: Allow HTTP and HTTPS through the firewall
-      ansible.builtin.command: ufw allow "WWW Full"     # "Apache Full" does not exist in Debian 12; its equivalent is "WWW Full"
-      changed_when: false
-
-    - name: Enable the firewall
-      ansible.builtin.command: ufw --force enable
-      changed_when: false
-```
-
-To check that everything is fine we use `status`:
+Salida:
 
 ```
-vagrant@mercurio:~$ sudo ufw status
-Status: active
+vagrant@mercurio:~$ sudo awk '{print $9}' /var/log/apache2/apolo.olimpo.test.access.log | sort | uniq -c | sort -nr | head -10
+      9 200
+      2 404
+      2 302
+```
+Estas son las solicitudes que gestiona nuestro servidor.
 
-To                         Action      From
---                         ------      ----
-22/tcp                     ALLOW       Anywhere
-WWW Full                   ALLOW       Anywhere
-22/tcp (v6)                ALLOW       Anywhere (v6)
-WWW Full (v6)              ALLOW       Anywhere (v6)
+## Tiempo de respuesta
 
-vagrant@mercurio:~$
+## Conexiones activas
+Para verifcar las conexiones activas se utiliza el siguiente comando:
+`ss -tan state established '( sport = :80 or dport = :80 )' | tail -n +2 | wc -l
+`
+Salida:
+```
+vagrant@mercurio:~$ ss -tan state established '( sport = :80 or dport = :80 )' | tail -n +2 | wc -l
+0
 ```
 
-## 2.2 Creating the SSL certificate
-
-Before we can use any SSL certificate we must first enable `mod_ssl`, an Apache
-module that provides support for SSL encryption. We use `a2enmod` to enable the
-module and then restart the Apache server.
-
-Commands inside the VM:
-
+## Uso de la CPU y Memoria
+Monitoriza el uso de CPU y memoria en tiempo real con el comando:
+`top -u www-data`.
+Esto mostrará el consumo de recursos de Apache para el usuario www-data, que
+normalmente ejecuta el servidor web.
+Salida:
 ```
-sudo a2enmod ssl
-sudo systemctl restart apache2
-```
-
-Ansible task:
-
-```yaml
-    - name: Enable the SSL module
-      ansible.builtin.command: a2enmod ssl
-      args:
-        creates: /etc/apache2/mods-enabled/ssl.load
+Tasks:  80 total,   1 running,  79 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  0.0 us,  0.0 sy,  0.0 ni,100.0 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st 
+MiB Mem :    960.5 total,    154.8 free,    288.0 used,    687.8 buff/cache     
+MiB Swap:      0.0 total,      0.0 free,      0.0 used.    672.6 avail Mem 
+ Unknown command - try 'h' for help 
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND                                                                                                                         
+   2428 www-data  20   0    3412    172      0 S   0.0   0.0   0:00.22 htcacheclean                                                                                                                    
+  14332 www-data  20   0 1219412  11176   6312 S   0.0   1.1   0:00.00 apache2                                                                                                                         
+  14333 www-data  20   0 1219444  11652   6672 S   0.0   1.2   0:00.01 apache2  
 ```
 
-Then we run inside `web` the command given in the PDF:
+## Tasas de error (códigos de estado 4xx, 5xx)
+Un exceso de 4xx (errores de cliente) o 5xx (errores de servidor) puede indicar
+configuraciones incorrectas, endpoints dañados o incluso ataques. 
+Para identificar errores recurrentes en el servidor usamos:
+`grep " 5[0-9][0-9] " /var/log/apache2/apolo.olimpo.test.access.log | wc -l`
+
+Salida:
+```
+vagrant@mercurio:~$ sudo grep " 5[0-9][0-9] " /var/log/apache2/apolo.olimpo.test.access.log | wc -l
+4
+```
+## Picos de tráfico y cuellos de botella
+Monitorizar los patrones de tráfico te ayuda a predecir posibles problemas y a escalar en
+consecuencia
+Usa apachetop para ver estadísticas de solicitudes en tiempo real:
+
+`apachetop -f /var/log/apache2/apolo.olimpo.test.access.log`
+
+Salida:
 
 ```
-sudo openssl req -x509 -nodes \
-     -days 365 \
-     -newkey rsa:2048 \
-     -keyout /etc/ssl/private/olimpo.key \
-     -out /etc/ssl/certs/olimpo.test.crt
-```
+last hit: 00:00:00         atop runtime:  0 days, 00:00:00             00:20:00
+All:            0 reqs (   0.0/sec)          0.0B (    0.0B/sec)       0.0B/req
+2xx:       0 ( 0.0%) 3xx:       0 ( 0.0%) 4xx:     0 ( 0.0%) 5xx:     0 ( 0.0%)
+R (  1s):       0 reqs (   0.0/sec)          0.0B (    0.0B/sec)       0.0B/req
+2xx:       0 ( 0.0%) 3xx:       0 ( 0.0%) 4xx:     0 ( 0.0%) 5xx:     0 ( 0.0%)
 
-And we fill in the fields:
 
 ```
-Country Name (2 letter code) [AU]:ES
-State or Province Name (full name) [Some-State]:Andalucia
-Locality Name (eg, city) []:Granada
-Organization Name (eg, company) [Internet Widgits Pty Ltd]:Olimpo SA
-Organizational Unit Name (eg, section) []:OlimpoDev
-Common Name (e.g. server FQDN or YOUR name) []:*.olimpo.test
-Email Address []:webmaster@olimpo.test
+## Supervision de registros apache
+Los registros son tu primera línea de defensa al depurar problemas de rendimiento de
+Apache. Los dos archivos de registro principales son:
+
+### Registros de accesso (access.log)
+Lugar de almacenamiento: `/var/log/apache2/apolo.olimpo.test.access.log
+Comando para ver registro:`tail -f /var/log/apache2/apolo.olimpo.test.access.log
+`
+Salida:
+```
+vagrant@mercurio:~$ sudo tail -f /var/log/apache2/apolo.olimpo.test.access.log
+192.168.57.1 - - [03/Dec/2026:21:09:13 +0000] "GET /icons/blank.gif HTTP/1.1" 200 453 "https://apolo.olimpo.test/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0"
+192.168.57.1 - - [03/Dec/2026:21:09:13 +0000] "GET /icons/text.gif HTTP/1.1" 200 858 "https://apolo.olimpo.test/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0"
+192.168.57.1 - - [03/Dec/2026:21:09:13 +0000] "GET /icons/folder.gif HTTP/1.1" 200 530 "https://apolo.olimpo.test/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0"
+192.168.57.1 - - [03/Dec/2026:21:09:13 +0000] "GET /favicon.ico HTTP/1.1" 404 558 "https://apolo.olimpo.test/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0"
+192.168.57.11 - - [03/Dec/2026:21:37:51 +0000] "GET / HTTP/1.1" 302 528 "-" "hurl/8.1.0"
+192.168.57.11 - - [03/Dec/2026:21:37:51 +0000] "GET / HTTP/1.1" 200 3995 "-" "hurl/8.1.0"
+192.168.57.11 - - [03/Dec/2026:21:45:14 +0000] "GET / HTTP/1.1" 302 528 "-" "hurl/8.1.0"
+192.168.57.11 - - [03/Dec/2026:21:45:14 +0000] "GET / HTTP/1.1" 200 3995 "-" "hurl/8.1.0"
+192.168.57.11 - - [03/Dec/2026:23:58:33 +0000] "GET /apolo1.txt HTTP/1.1" 200 2085 "-" "curl/7.88.1"
+192.168.57.11 - - [03/Dec/2026:23:58:33 +0000] "GET / HTTP/1.1" 200 3995 "-" "curl/7.88.1"
+
 ```
 
-Now we generate the private key and the certificate in a single step. To do that
-we create the `olimpo.cnf` file inside `mercurio.olimpo.test`:
+### Registros de errores (error.log)
+Lugar de almacenamiento: `/var/log/apache2/apolo.olimpo.test.error.log
+`
 
-```ini
-[ req ]
-default_bits       = 2048
-prompt             = no
-default_md         = sha256
-distinguished_name = dn
-x509_extensions    = v3_req
+Comando para ver registro:`tail -f /var/log/apache2/apolo.olimpo.test.error.log
+`
 
-[ dn ]
-C            = ES
-ST           = Andalucia
-L            = Granada
-O            = Olimpo SA
-OU           = OlimpoDev
-CN           = *.olimpo.test
-emailAddress = webmaster@olimpo.test
+Salida:
+```
+vagrant@mercurio:~$ sudo tail -f /var/log/apache2/apolo.olimpo.test.error.log
+[Thu Dec 03 21:02:20.809547 2026] [authz_host:error] [pid 5421:tid 5444] [client 192.168.57.1:64916] AH01753: access check of 'olimpo.test' to /solo-dominio/ failed, reason: unable to get the remote host name
+[Thu Dec 03 21:02:20.810601 2026] [authz_core:error] [pid 5421:tid 5444] [client 192.168.57.1:64916] AH01630: client denied by server configuration: /var/www/apolo.olimpo.test/solo-ip/
 
-[ v3_req ]
-basicConstraints = CA:FALSE
-keyUsage         = digitalSignature, keyEncipherment
-extendedKeyUsage = serverAuth
-subjectAltName   = @alt_names
 
-[ alt_names ]
-DNS.1 = *.olimpo.test
-DNS.2 = olimpo.test
 ```
 
-Then, to create the certificate, we use the following command inside the VM,
-from the directory that contains `olimpo.cnf`:
+## Grep para problemas especificos
+Buscar errores 5xx:
+`grep " 5[0-9][0-9] " /var/log/apache2/apolo.olimpo.test.access.log
+`
 
+
+## Buscar trafico de bots
+Comando para buscar trafico de bots: `grep -i "bot" /var/log/apache2/apolo.olimpo.test.access.log
+`
+
+## Configuracion inicial
+Partimos de la configuración de red y de la configuración del servidor web de la
+actividad previa.
+
+### Configuración del módulo status de Apache
+
+Lo primero seria habilitar el modulo status: `sudo a2enmod status
+`
+Tarea ansible:
 ```
-cd /vagrant/files/mercurio.olimpo.test
-sudo openssl req -x509 -nodes \
-     -days 825 \
-     -newkey rsa:2048 \
-     -keyout /etc/ssl/private/olimpo.test.key \
-     -out /etc/ssl/certs/olimpo.test.crt \
-     -config olimpo.cnf
-```
-
-Ansible task:
-
-```yaml
-    - name: Generate the self-signed certificate
-      ansible.builtin.command: >-
-        openssl req -x509 -nodes -days 825 -newkey rsa:2048
-        -keyout /etc/ssl/private/olimpo.test.key
-        -out /etc/ssl/certs/olimpo.test.crt
-        -config /vagrant/files/mercurio.olimpo.test/olimpo.cnf
-      args:
-        creates: /etc/ssl/certs/olimpo.test.crt # avoids regenerating the certificate on every provision
-```
-
-Now we check that the SAN was recorded correctly.
-
-Command inside the `web` VM:
-
-```
-openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text | grep -A 2 "Subject Alternative Name"
+    - name: Enable the status module
+      ansible.builtin.command: a2enmod status
+      args: #comprueba si existe el archivo, si no exite lo se realiza la tarea.
+        creates: /etc/apache2/mods-enabled/status.load
 ```
 
+Configura la ubicación en el archivo de configuración del sitio, modificamos apolo.olimpo.test.conf y añadimos:
 ```
-vagrant@mercurio:~$ openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text | grep -A 2 "Subject Alternative Name"
-            X509v3 Subject Alternative Name:
-                DNS:*.olimpo.test, DNS:olimpo.test
-```
+<Location "/server-status">
+    SetHandler server-status
+    Require ip 192.168.57.0/24   #red especifca podemos usar require local para solo accesode la maquina local
+</Location>
 
-Ansible tasks for the check:
-
-```yaml
-    - name: Read the certificate
-      ansible.builtin.command: >-
-        openssl x509 -in /etc/ssl/certs/olimpo.test.crt -noout -text
-      register: olimpo_certificate
-      changed_when: false
-
-    - name: Check the Subject Alternative Name
-      ansible.builtin.assert:
-        that:
-          - "'DNS:*.olimpo.test' in olimpo_certificate.stdout"
-          - "'DNS:olimpo.test' in olimpo_certificate.stdout"
-        success_msg: "SAN correcto: *.olimpo.test, olimpo.test"
-        fail_msg: "El certificado no contiene el SAN esperado"
-```
-
-## 2.3 Securing the key files
-
-We secure the files with more restrictive permissions. We change the user and
-group of the certificates and their access permissions.
-
-Command inside the VM:
 
 ```
-sudo chown root:ssl-cert /etc/ssl/private/olimpo.test.key
-sudo chmod 640 /etc/ssl/private/olimpo.test.key
-sudo chown root:root /etc/ssl/certs/olimpo.test.crt
-sudo chmod 644 /etc/ssl/certs/olimpo.test.crt
-```
+Despues reiniciamos apache para aplicar cambios. `sudo systemctl restart apache2`
+ 
+Ahora verificamos que la pagina de estado esta disponible navegando a: `http://apolo.olimpo.test/server-status` o usando curl `curl "http://apolo.olimpo.test/server-status?auto"
+`
 
-Ansible tasks:
-
-```yaml
-    - name: Protect the private key
-      ansible.builtin.file:
-        path: /etc/ssl/private/olimpo.test.key
-        owner: root
-        group: ssl-cert
-        mode: "0640"
-
-    - name: Set the certificate permissions
-      ansible.builtin.file:
-        path: /etc/ssl/certs/olimpo.test.crt
-        owner: root
-        group: root
-        mode: "0644"
-```
-
-## 2.4 Configuring Apache to use SSL
-
-To enable our virtual host we need a configuration file. We make a copy of
-`/etc/apache2/sites-available/default-ssl.conf` to create
-`apolo.olimpo.test.ssl.conf` and we edit it. The file is kept in
-`mercurio.olimpo.test`.
-
-```apache
-<IfModule mod_ssl.c>
-    <VirtualHost _default_:443>
-        ServerAdmin webmaster@olimpo.test
-        ServerName apolo.olimpo.test
-        DocumentRoot /var/www/apolo.olimpo.test
-
-        ErrorLog ${APACHE_LOG_DIR}/apolo.olimpo.test.error.log
-        CustomLog ${APACHE_LOG_DIR}/apolo.olimpo.test.access.log combined
-
-        SSLEngine on
-        SSLCertificateFile /etc/ssl/certs/olimpo.test.crt
-        SSLCertificateKeyFile /etc/ssl/private/olimpo.test.key
-
-        <Directory /var/www/apolo.olimpo.test>
-            SSLRequireSSL
-        </Directory>
-    </VirtualHost>
-</IfModule>
-```
-
-Ansible task that copies the file into the VM:
-
-```yaml
-    - name: Copy the SSL configuration of apolo
-      ansible.builtin.copy:
-        src: /vagrant/files/mercurio.olimpo.test/apolo.olimpo.test.ssl.conf
-        dest: /etc/apache2/sites-available/
-        remote_src: true
-        owner: root
-        group: root
-        mode: "0644"
-```
-
-## 2.5 Enabling the changes in Apache
-
-We need to enable the ssl module for the secure pages.
-
-Command: `sudo a2enmod ssl`
-
-Next we enable our virtual host with SSL.
-
-Command: `sudo a2ensite apolo.olimpo.test.ssl.conf`
-
-The `apache2ctl configtest` command tests whether there are configuration
-errors.
-
-Command: `sudo apache2ctl configtest`
-
-And we restart the server to apply the changes.
-
-Command: `sudo systemctl reload apache2`
-
-Ansible task to enable SSL in the virtual hosts:
-
-```yaml
-    - name: Enable the SSL virtual hosts
-      ansible.builtin.command: "a2ensite {{ item }}"
-      args:
-        creates: "/etc/apache2/sites-enabled/{{ item }}"
-      loop:
-        - apolo.olimpo.test.ssl.conf
-```
-
-We also enable the SSL module:
-
-```yaml
-    - name: Enable the SSL module
-      ansible.builtin.command: a2enmod ssl
-      args:
-        creates: /etc/apache2/mods-enabled/ssl.load
-```
-
-Screenshot of the page working over https:
-
-![https.work](img/image1.png)
-![alt text](img/image.png)
-
-## 2.6 Redirecting HTTP to HTTPS
-
-Currently our configuration only answers HTTPS requests on port 443. It is good
-practice to answer on port 80 as well, even when all the traffic must be
-encrypted. We configure a VirtualHost to serve these unencrypted requests and
-redirect them to HTTPS.
-
-To do that we modify `apolo.olimpo.test.conf` and add the redirect:
-
-```apache
-    ServerName apolo.olimpo.test
-
-    Redirect / https://apolo.olimpo.test/
-
-    DocumentRoot /var/www/apolo.olimpo.test
-```
-
-We run configtest and reload apache2:
+Salida curl:
 
 ```
-vagrant@mercurio:~$ sudo apachectl configtest
-Syntax OK
-vagrant@mercurio:~$ sudo systemctl reload apache2
-```
-
-## 2.7 Configuring atenea.olimpo.test
-
-Now we do the same for atenea. We create `atenea.olimpo.test.ssl.conf`:
-
-```apache
-<IfModule mod_ssl.c>
-    <VirtualHost _default_:443>
-        ServerAdmin webmaster@olimpo.test
-        ServerName atenea.olimpo.test
-        DocumentRoot /var/www/atenea.olimpo.test
-
-        ErrorLog ${APACHE_LOG_DIR}/atenea.olimpo.test.error.log
-        CustomLog ${APACHE_LOG_DIR}/atenea.olimpo.test.access.log combined
-
-        SSLEngine on
-        SSLCertificateFile /etc/ssl/certs/olimpo.test.crt
-        SSLCertificateKeyFile /etc/ssl/private/olimpo.test.key
-
-        <Directory /var/www/atenea.olimpo.test>
-            SSLRequireSSL
-        </Directory>
-    </VirtualHost>
-</IfModule>
-```
-
-Then we add the redirect in `atenea.olimpo.test.conf`:
-
-```apache
-    ServerName atenea.olimpo.test
-    Redirect / https://atenea.olimpo.test/
-    DocumentRoot /var/www/atenea.olimpo.test
-```
-
-We create the Ansible task that copies the SSL configuration of atenea:
-
-```yaml
-    - name: Copy the SSL configuration of atenea
-      ansible.builtin.copy:
-        src: /vagrant/files/mercurio.olimpo.test/atenea.olimpo.test.ssl.conf
-        dest: /etc/apache2/sites-available/
-        remote_src: true
-        owner: root
-        group: root
-        mode: "0644"
-```
-
-And we modify the Ansible task that enables SSL and add atenea:
-
-```yaml
-    - name: Enable the SSL virtual hosts
-      ansible.builtin.command: "a2ensite {{ item }}"
-      args:
-        creates: "/etc/apache2/sites-enabled/{{ item }}"
-      loop:
-        - apolo.olimpo.test.ssl.conf
-        - atenea.olimpo.test.ssl.conf
-```
-
-Check:
+vagrant@mercurio:~$ curl "http://apolo.olimpo.test/server-status?auto"
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html><head>
+<title>302 Found</title>
+</head><body>
+<h1>Found</h1>
+<p>The document has moved <a href="https://apolo.olimpo.test/server-status?auto">here</a>.</p>
+<hr>
+<address>Apache/2.4.71 (Debian) Server at apolo.olimpo.test Port 80</address>
+</body></html>
 
 ```
-vagrant@mercurio:~$ sudo a2ensite atenea.olimpo.test.ssl.conf
-Site atenea.olimpo.test.ssl already enabled
-vagrant@mercurio:~$ sudo apache2ctl configtest
-Syntax OK
-vagrant@mercurio:~$ sudo systemctl reload apache2
-```
 
-Atenea website:
+Salida web:
 
-![atenea-web](img/image%20copy.png)
-![atenea-web](img/image%20copy%202.png)
-
-## Checking the configuration with Hurl
-
-Hurl runs HTTP requests written in a text file and checks the status code and
-the headers.
-
-Hurl is not packaged in Debian 12, so the official `.deb` is downloaded and
-installed by Ansible:
-
-```yaml
-    - name: Download Hurl
-      ansible.builtin.get_url:
-        url: https://github.com/Orange-OpenSource/hurl/releases/download/8.1.0/hurl_8.1.0_amd64.deb
-        dest: /tmp/hurl_8.1.0_amd64.deb
-        mode: "0644"
-
-    - name: Install Hurl
-      ansible.builtin.apt:
-        deb: /tmp/hurl_8.1.0_amd64.deb
-```
-
-The test file is `test/secure.hurl`, in the repository. Vagrant mounts the
-project root at `/vagrant` inside the VM, so the file is already available there
-and it does not need to be copied:
-
-```
-GET http://apolo.olimpo.test/
-HTTP 302
-[Asserts]
-header "Location" == "https://apolo.olimpo.test/"
-
-GET https://apolo.olimpo.test/
-[Options]
-insecure: true
-HTTP 200
-
-GET http://atenea.olimpo.test/
-HTTP 302
-[Asserts]
-header "Location" == "https://atenea.olimpo.test/"
-
-GET https://atenea.olimpo.test/
-[Options]
-insecure: true
-HTTP 200
-```
-
-What each block does:
-
-- The port 80 virtual host must answer with a `302` redirect.
-- `[Asserts]` with `header "Location"` checks that the redirect points to the
-  HTTPS URL.
-- The port 443 virtual host must serve the site with `200`.
-- `insecure: true` accepts the self-signed certificate, which is not issued by
-  a trusted certification authority.
-
-We run the tests inside the web machine, from the shared folder:
-
-```
-vagrant@mercurio:~$ cd /vagrant
-vagrant@mercurio:/vagrant$ hurl --test --insecure test/secure.hurl
-Success /vagrant/test/secure.hurl (4 request(s) in 33 ms)
---------------------------------------------------------------------------------
-Executed files:    1
-Executed requests: 4 (117.6/s)
-Succeeded files:   1 (100.0%)
-Failed files:      0 (0.0%)
-```
-
-The name resolution uses the DNS machine, because `/etc/resolv.conf` points to
-`192.168.57.10`, so no extra option is needed to resolve the site names.
-
-Screenshot of the successful run for the report.
+![web-status](img/image.png)

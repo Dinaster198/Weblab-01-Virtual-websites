@@ -10,6 +10,17 @@
         state: present
         update_cache: true
 
+    - name: Install curl
+      ansible.builtin.apt:
+        name: curl
+        state: present
+        update_cache: true
+        
+    - name: Enable the status module
+      ansible.builtin.command: a2enmod status
+      args:
+        creates: /etc/apache2/mods-enabled/status.load
+
     - name: Allow SSH through the firewall
       ansible.builtin.command: ufw allow ssh
       changed_when: false
